@@ -36,7 +36,7 @@ li button{padding:7px 10px;border-radius:12px}
 </head>
 <body>
 <main>
-<header>ХВАТАЙ ЕДУ. <span class="version">0.4</span></header>
+<header>ХВАТАЙ ЕДУ. <span class="version">0.5</span></header>
 <h1>Мои покупки</h1>
 <p class="muted">Премиальный список покупок с векторными миниатюрами.</p>
 <p id="notice" role="status">Личная версия · данные на этом устройстве</p>
@@ -74,10 +74,14 @@ li button{padding:7px 10px;border-radius:12px}
 </section>
 <section>
   <h2>Семейный доступ</h2>
-  <p class="muted">Списки и товары имеют постоянные идентификаторы для будущей синхронизации. Облачный сервер пока не подключён. Отправка списка доступна только текстом.</p>
-  <button id="share" class="light">Отправить список</button>
+  <p id="cloudStatus" role="status">Проверяем подключение…</p>
+  <div id="authBox"><input id="email" type="email" placeholder="Электронная почта" autocomplete="email" style="width:100%;margin-bottom:8px"><input id="password" type="password" placeholder="Пароль (от 8 символов)" autocomplete="current-password" style="width:100%"><div class="row"><button id="login">Войти</button><button id="signup" class="light">Регистрация</button></div></div>
+  <div id="accountBox" hidden><p id="account"></p><div id="noFamily"><button id="createFamily">Создать семью из моих списков</button><p><input id="inviteCode" placeholder="Код приглашения" style="width:100%"></p><button id="joinFamily" class="light">Присоединиться</button></div><div id="familyBox" hidden><p id="memberCount"></p><button id="inviteFamily">Поделиться приглашением</button><button id="rotateInvite" class="light">Новая ссылка</button><button id="leaveFamily" class="light">Выйти из семьи</button><p><button id="retrySave" hidden>Повторить сохранение</button><button id="copyDraft" hidden class="light">Скопировать несохранённые данные</button><button id="discardDraft" hidden class="light">Загрузить общую версию</button></p></div><button id="logout" class="light">Выйти из аккаунта</button></div>
+  <button id="share" class="light">Отправить список текстом</button>
 </section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <script>
 const CATEGORY_ORDER = ['Все','Овощи и фрукты','Молочные продукты','Мясо и рыба','Бакалея','Хлеб и выпечка','Напитки','Для дома','Прочее','Уже в корзине'];
 const PRODUCT_CATEGORIES = {1:'Овощи и фрукты',2:'Молочные продукты',3:'Мясо и рыба',4:'Бакалея',5:'Хлеб и выпечка',6:'Напитки',7:'Для дома'};
@@ -201,7 +205,7 @@ const uid = ()=> crypto.randomUUID();
 state.schemaVersion=4;
 for(const l of state.lists){if(!l.id)l.id=uid();for(const i of l.items){if(!i.id)i.id=uid();}}
 const current = ()=> state.lists.find(l=>l.id===state.active) || state.lists[0];
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch(e){$('notice').textContent='Не удалось сохранить данные'}render()}
+function save(){if(family){render(); pushCloud();return;}try{localStorage.setItem(storageKey,JSON.stringify(state))}catch(e){$('notice').textContent='Не удалось сохранить данные'}render()}
 function el(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x}
 function drawSuggestions(){const q=normalize($('name').value);$('suggestions').replaceChildren();if(!q)return;const matches=entries().filter(x=>normalize(x.name).includes(q)).sort((a,b)=>Number(normalize(b.name).startsWith(q))-Number(normalize(a.name).startsWith(q))||a.name.localeCompare(b.name,'ru')).slice(0,7);for(const x of matches){const b=el('button');b.type='button';b.className='suggestion';const label=el('span',x.name);label.append(el('small',x.cat));b.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),label);b.onclick=()=>{$('name').value=x.name;$('cat').value=x.cat;$('suggestions').replaceChildren();$('qty').focus()};$('suggestions').append(b)}}
 function drawCatalog(){ $('customEntries').replaceChildren();for(const x of state.catalog){const r=el('div');r.className='catalog-entry';const t=el('span',x.name);t.className='grow';t.append(el('small',' · '+x.cat));const edit=el('button','✎');edit.type='button';edit.className='light';edit.onclick=()=>{$('customName').value=x.name;$('customCat').value=x.cat;$('customIcon').value=x.key||'';previewIcon();};const b=el('button','×');b.type='button';b.className='light';b.onclick=()=>{state.catalog=state.catalog.filter(y=>normalize(y.name)!==normalize(x.name));save()};r.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),t,edit,b);$('customEntries').append(r)}}
@@ -226,7 +230,7 @@ function render(){drawCatalog();drawSuggestions();
     b.append(vectorIcon('category', cat, 'thumb small'));
     const label = el('span', cat); label.className='label';
     b.append(label);
-    b.onclick = ()=>{filter=cat;render()};
+    b.onclick = ()=>{if(busy||pending)return;filter=cat;render()};
     $('filters').append(b);
   }
 
@@ -297,7 +301,7 @@ $('add').onsubmit = e => {
   });
   $('name').value=''; $('qty').value=''; $('cat').value='auto'; filter='Все'; save();
 };
-$('lists').onchange = e => {state.active=e.target.value; filter='Все'; save()};
+$('lists').onchange = e => {state.active=e.target.value; filter='Все'; if(family)render();else save()};
 $('newList').onclick = ()=>{
   const name = prompt('Название списка'); if(!name?.trim()) return;
   const id = uid(); state.lists.push({id,name:name.trim().slice(0,60),items:[]}); state.active=id; save();
@@ -309,8 +313,30 @@ $('share').onclick = async()=>{
   try{ if(navigator.share) await navigator.share({text}); else { await navigator.clipboard.writeText(text); alert('Список скопирован'); } }
   catch(e){ if(e.name!=='AbortError') alert('Не удалось отправить список'); }
 };
-render();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+let db=null, user=null, family=null, busy=false, pending=false, reading=false;
+const personal=()=>{try{return JSON.parse(localStorage.getItem(storageKey))||{active:'home',lists:[{id:'home',name:'Домой',items:[]}],catalog:[]}}catch{return {active:'home',lists:[{id:'home',name:'Домой',items:[]}],catalog:[]}}};
+const status=t=>{$('cloudStatus').textContent=t};
+function lockEdits(lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#content button,#content input,#clear,#catalogForm input,#catalogForm select,#catalogForm button,#customEntries button')){if(lock)x.disabled=true;}if(!lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#catalogForm input,#catalogForm select,#catalogForm button'))x.disabled=false;render();}}
+function controls(){ $('authBox').hidden=!!user; $('accountBox').hidden=!user; $('account').textContent=user?.email||''; $('noFamily').hidden=!!family; $('familyBox').hidden=!family; $('inviteFamily').hidden=!family?.owner; $('rotateInvite').hidden=!family?.owner; $('leaveFamily').hidden=!!family?.owner; $('memberCount').textContent=family?'Участников: '+family.members:''; for(const id of ['retrySave','copyDraft','discardDraft']){$(id).hidden=!pending;$(id).disabled=busy;} $('logout').disabled=busy||pending; $('leaveFamily').disabled=busy||pending; }
+async function rpc(name,args={}){const {data,error}=await db.rpc(name,args);if(error)throw error;return data;}
+function accept(f){const active=state.active;family=f;if(f){state=f.payload;state.catalog=state.catalog||[];if(state.lists.some(l=>l.id===active))state.active=active; $('notice').textContent='Семейный список · общие данные';}else{state=personal();state.catalog=state.catalog||[];$('notice').textContent='Личный список · данные на устройстве';}render();controls();}
+async function pull(){if(!user||busy||pending||reading)return;reading=true;const who=user.id;try{const f=await rpc('he_get');if(busy||pending||user?.id!==who)return;if(!f||!family||f.id!==family.id||f.revision!==family.revision){if(f||family)accept(f);}else{family=f;controls();}status(f?'Синхронизировано':'Создайте семью или присоединитесь');}catch(e){status('Нет связи с сервером: '+e.message);}finally{reading=false;}}
+async function pushCloud(){if(busy||!family)return;busy=true;pending=true;lockEdits(true);controls();status('Сохраняем изменения…');try{const f=await rpc('he_save',{p_id:family.id,p_revision:family.revision,p_payload:state});pending=false;accept(f);status('Синхронизировано');}catch(e){status('Не сохранено: '+e.message+'. Не закрывайте приложение, пока не скопируете черновик или не повторите сохранение. При конфликте загрузите общую версию.');}finally{busy=false;controls();if(!pending)lockEdits(false);else lockEdits(true);}}
+$('retrySave').onclick=pushCloud;$('copyDraft').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(state));status('Черновик скопирован');}catch{status('Не удалось скопировать черновик');}};$('discardDraft').onclick=async()=>{if(busy||!confirm('Отказаться от несохранённых изменений?'))return;try{const f=await rpc('he_get');pending=false;accept(f);status('Загружена общая версия');lockEdits(false);controls();}catch(e){status('Не удалось загрузить: '+e.message);}};
+async function action(fn){if(!db||busy||pending)return;busy=true;lockEdits(true);controls();try{await fn();}catch(e){status(e.message||String(e));}finally{busy=false;controls();if(!pending)lockEdits(false);if(user)pull();}}
+const homeUrl=location.origin+location.pathname.replace(/index\.html$/,'');
+const invitation=new URLSearchParams(location.search).get('invite');if(invitation){$('inviteCode').value=invitation;history.replaceState(null,'',homeUrl);sessionStorage.setItem('he-invite',invitation);}else $('inviteCode').value=sessionStorage.getItem('he-invite')||'';
+$('signup').onclick=()=>action(async()=>{if($('password').value.length<8)throw Error('Пароль должен содержать минимум 8 символов');const {data,error}=await db.auth.signUp({email:$('email').value.trim(),password:$('password').value,options:{emailRedirectTo:homeUrl}});if(error)throw error;status(data.session?'Аккаунт создан':'Подтвердите почту по письму, затем войдите');$('password').value='';});
+$('login').onclick=()=>action(async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('password').value='';status('Вход выполнен');});
+$('logout').onclick=()=>action(async()=>{const {error}=await db.auth.signOut();if(error)throw error;user=null;accept(null);status('Вы вышли');});
+$('createFamily').onclick=()=>action(async()=>{if(!user||family)return;if(!confirm('Скопировать ваши личные списки в новую семейную группу?'))return;accept(await rpc('he_create',{p_payload:state}));status('Семья создана');});
+$('joinFamily').onclick=()=>action(async()=>{if(!user||family)return;let code=$('inviteCode').value.trim();try{code=new URL(code).searchParams.get('invite')||code}catch{}if(!confirm('Открыть семейные списки? Личные останутся на этом устройстве.'))return;accept(await rpc('he_join',{p_invite:code}));sessionStorage.removeItem('he-invite');status('Вы присоединились');});
+$('rotateInvite').onclick=()=>action(async()=>{if(!confirm('Старая ссылка перестанет работать. Создать новую?'))return;accept(await rpc('he_rotate'));status('Новая ссылка создана');});
+$('inviteFamily').onclick=async()=>{if(!family?.invite){status('Создайте новую ссылку');return;}const url=homeUrl+'?invite='+family.invite;try{if(navigator.share)await navigator.share({title:'Хватай Еду — приглашение',url});else{await navigator.clipboard.writeText(url);status('Ссылка скопирована');}}catch(e){if(e.name!=='AbortError')status('Не удалось отправить ссылку');}};
+$('leaveFamily').onclick=()=>action(async()=>{if(!confirm('Выйти из семейной группы?'))return;await rpc('he_leave');accept(null);status('Вы вышли из семьи');});
+async function initCloud(){try{const c=window.HE_CONFIG;if(!c?.url?.startsWith('https://')||!c?.key?.startsWith('sb_publishable_')&&!c?.key?.startsWith('eyJ'))throw Error('Настройте config.js');db=window.supabase.createClient(c.url,c.key);const {data,error}=await db.auth.getSession();if(error)throw error;user=data.session?.user||null;controls();status(user?'Подключение…':'Войдите или зарегистрируйтесь');db.auth.onAuthStateChange((event,session)=>{setTimeout(()=>{const old=user?.id;user=session?.user||null;if(old!==user?.id){pending=false;accept(null);}controls();if(user)pull();},0);});await pull();setInterval(()=>{if(!document.hidden)pull()},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});}catch(e){status('Семейный доступ не подключён: '+e.message);$('authBox').hidden=true;}}
+render();initCloud();
+if('serviceWorker'  in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body>
 </html>
