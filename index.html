@@ -32,7 +32,7 @@ li button{padding:7px 10px;border-radius:12px}
 .hero-note{font-size:13px}#notice{font-size:13px}.empty{padding:8px 2px 2px}
 .catalog-note{font-size:13px;line-height:1.45}
 @media (max-width:430px){#filters{grid-template-columns:repeat(3,minmax(0,1fr))}h1{font-size:34px}}
-.suggestions:empty{display:none}.suggestions{background:white;border-radius:16px;padding:6px;border:1px solid #d5ddd2}.suggestion{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#233e35;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px}.suggestion:last-child{border:0}.suggestion small{display:block}.catalog-form{display:grid;gap:8px}.catalog-form input,.catalog-form select{width:100%}.catalog-entry{display:flex;align-items:center;gap:8px;margin:8px 0}.vector svg{width:100%;height:100%}details summary{cursor:pointer;font-weight:600} .version{font-size:11px;color:#65756b;letter-spacing:0}</style>
+.suggestions:empty{display:none}.suggestions{background:white;border-radius:16px;padding:6px;border:1px solid #d5ddd2}.suggestion{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#233e35;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px}.suggestion:last-child{border:0}.suggestion small{display:block}.catalog-form{display:grid;gap:8px}.catalog-form input,.catalog-form select{width:100%}.catalog-entry{display:flex;align-items:center;gap:8px;margin:8px 0}.vector svg{width:100%;height:100%}details summary{cursor:pointer;font-weight:600} .version{font-size:11px;color:#65756b;letter-spacing:0}#categorySettings{background:white;border-radius:20px;padding:14px;margin:12px 0}#categorySettings summary{cursor:pointer;font-weight:600}#categoryForm{margin-top:12px}#categoryEntries .catalog-entry{margin-top:8px}</style>
 </head>
 <body>
 <main>
@@ -65,7 +65,7 @@ li button{padding:7px 10px;border-radius:12px}
   <option>Напитки</option>
   <option>Для дома</option>
 </select>
-<div id="filters" aria-label="Фильтр по категориям"></div>
+<details id="categorySettings"><summary>Мои категории · добавить / изменить</summary><form id="categoryForm" class="catalog-form"><input id="categoryName" required maxlength="40" placeholder="Название категории"><select id="categoryIcon" aria-label="Иконка категории"></select><div id="categoryPreview"></div><button>Сохранить категорию</button><button type="button" class="light" id="categoryCancel">Отмена</button></form><div id="categoryEntries"></div></details><div id="filters" aria-label="Фильтр по категориям"></div>
 <div id="content"></div>
 <button id="clear" class="light">Очистить купленное</button>
 <section>
@@ -172,7 +172,8 @@ const ICONS = {
 };
 
 function vectorIcon(kind, key, cls='thumb'){
-  const html = (ICONS[kind] && ICONS[kind][key]) || ICONS.product.box || ICONS.category['Прочее'];
+  const custom = kind==='category' ? customCategories().find(x=>x.name===key) : null;
+  const html = custom ? (Object.hasOwn(ICONS.product,custom.key)?ICONS.product[custom.key]:ICONS.product.box) : (Object.hasOwn(ICONS[kind]||{},key)?ICONS[kind][key]:ICONS.product.box);
   const span = document.createElement('span');
   span.className = `vector ${cls}`;
   span.setAttribute('aria-hidden','true');
@@ -202,7 +203,7 @@ let state = {active:'home',lists:[{id:'home',name:'Домой',items:[]}]};
 try{const saved=localStorage.getItem(storageKey);if(saved)state=JSON.parse(saved)}catch(e){$('notice').textContent='Не удалось прочитать сохранённые данные'}
 state.catalog=Array.isArray(state.catalog)?state.catalog:[];
 const uid = ()=> crypto.randomUUID();
-state.schemaVersion=4;
+state.schemaVersion=5;
 for(const l of state.lists){if(!l.id)l.id=uid();for(const i of l.items){if(!i.id)i.id=uid();}}
 const current = ()=> state.lists.find(l=>l.id===state.active) || state.lists[0];
 function save(){if(family){render(); pushCloud();return;}try{localStorage.setItem(storageKey,JSON.stringify(state))}catch(e){$('notice').textContent='Не удалось сохранить данные'}render()}
@@ -210,7 +211,14 @@ function el(tag,text){const x=document.createElement(tag);if(text!==undefined)x.
 function drawSuggestions(){const q=normalize($('name').value);$('suggestions').replaceChildren();if(!q)return;const matches=entries().filter(x=>normalize(x.name).includes(q)).sort((a,b)=>Number(normalize(b.name).startsWith(q))-Number(normalize(a.name).startsWith(q))||a.name.localeCompare(b.name,'ru')).slice(0,7);for(const x of matches){const b=el('button');b.type='button';b.className='suggestion';const label=el('span',x.name);label.append(el('small',x.cat));b.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),label);b.onclick=()=>{$('name').value=x.name;$('cat').value=x.cat;$('suggestions').replaceChildren();$('qty').focus()};$('suggestions').append(b)}}
 function drawCatalog(){ $('customEntries').replaceChildren();for(const x of state.catalog){const r=el('div');r.className='catalog-entry';const t=el('span',x.name);t.className='grow';t.append(el('small',' · '+x.cat));const edit=el('button','✎');edit.type='button';edit.className='light';edit.onclick=()=>{$('customName').value=x.name;$('customCat').value=x.cat;$('customIcon').value=x.key||'';previewIcon();};const b=el('button','×');b.type='button';b.className='light';b.onclick=()=>{state.catalog=state.catalog.filter(y=>normalize(y.name)!==normalize(x.name));save()};r.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),t,edit,b);$('customEntries').append(r)}}
 function previewIcon(){const k=$('customIcon').value;$('iconPreview').replaceChildren(k?vectorIcon('product',k,'thumb'):vectorIcon('category',$('customCat').value,'thumb'))}
-function render(){drawCatalog();drawSuggestions();
+function customCategories(){return Array.isArray(state.categories)?state.categories:[]}
+function categoryNames(){return [...new Set([...CATEGORY_ORDER.slice(1,-1),...customCategories().map(x=>x.name),...state.lists.flatMap(l=>l.items.map(i=>i.cat)),...state.catalog.map(x=>x.cat)])].filter(x=>typeof x==='string'&&x&&x!=='Все'&&x!=='Уже в корзине'&&x!=='auto')}
+let editingCategory=null;
+function fillCategories(){for(const id of ['cat','customCat']){const field=$(id),old=field.value;field.replaceChildren();if(id==='cat'){const o=el('option','Автоматическая категория');o.value='auto';field.append(o)}for(const name of categoryNames()){const o=el('option',name);o.value=name;field.append(o)}if([...field.options].some(o=>o.value===old))field.value=old;}}
+function categoryPreview(){$('categoryPreview').replaceChildren(vectorIcon('product',$('categoryIcon').value,'thumb'))}
+function resetCategory(){editingCategory=null;$('categoryName').value='';$('categoryIcon').value='box';categoryPreview()}
+function drawCategories(){fillCategories();$('categoryEntries').replaceChildren();for(const x of customCategories()){const r=el('div');r.className='catalog-entry';const t=el('span',x.name);t.className='grow';const e=el('button','✎');e.type='button';e.className='light';e.onclick=()=>{if(busy||pending)return;editingCategory=x.name;$('categoryName').value=x.name;$('categoryIcon').value=x.key;categoryPreview()};const d=el('button','×');d.type='button';d.className='light';d.onclick=()=>{if(busy||pending)return;if(!confirm('Удалить категорию? Товары будут перенесены в «Прочее».'))return;for(const l of state.lists)for(const i of l.items)if(i.cat===x.name)i.cat='Прочее';for(const i of state.catalog)if(i.cat===x.name)i.cat='Прочее';state.categories=customCategories().filter(c=>c.name!==x.name);if(filter===x.name)filter='Все';resetCategory();save()};r.append(vectorIcon('category',x.name),t,e,d);$('categoryEntries').append(r)}}
+function render(){if(!["Все",...categoryNames()].includes(filter))filter="Все";drawCategories();drawCatalog();drawSuggestions();
   $('libIcon').replaceChildren(vectorIcon('category','Все','thumb small'));
   const l = current();
   $('lists').replaceChildren();
@@ -223,7 +231,7 @@ function render(){drawCatalog();drawSuggestions();
   $('clear').disabled = !done;
 
   $('filters').replaceChildren();
-  for(const cat of CATEGORY_ORDER.filter(c=>c!=='Уже в корзине')){
+  for(const cat of ['Все',...categoryNames()]){
     const b = el('button');
     b.className='filter'; b.type='button';
     b.setAttribute('aria-pressed', String(filter===cat));
@@ -261,7 +269,7 @@ function render(){drawCatalog();drawSuggestions();
         const v = prompt('Название', i.name); if(!v?.trim()) return;
         const qty = prompt('Количество', i.qty || ''); if(qty===null) return;
         i.name = v.trim().slice(0,100); i.qty = qty.slice(0,30);
-        const choices = CATEGORY_ORDER.slice(1,-1);
+        const choices = categoryNames();
         const choice = prompt('Категория: введите номер\n' + choices.map((x,j)=>(j+1)+'. '+x).join('\n'), String(Math.max(1, choices.indexOf(i.cat)+1)));
         if(choice!==null && choices[Number(choice)-1]) i.cat = choices[Number(choice)-1];
         save();
@@ -283,7 +291,9 @@ function render(){drawCatalog();drawSuggestions();
   }
 }
 
-for(const c of CATEGORY_ORDER.slice(1,-1)){const o=el('option',c);o.value=c;$('customCat').append(o)}
+for(const x of [{name:'Коробка',key:'box'},...baseEntries]){const o=el('option',x.name);o.value=x.key;$('categoryIcon').append(o)}
+$('categoryIcon').onchange=categoryPreview;$('categoryCancel').onclick=resetCategory;categoryPreview();
+$('categoryForm').onsubmit=e=>{e.preventDefault();if(busy||pending)return;const name=$('categoryName').value.trim(),key=$('categoryIcon').value;if(!name||!Object.hasOwn(ICONS.product,key))return;if(['auto',...CATEGORY_ORDER].some(x=>normalize(x)===normalize(name))||categoryNames().some(x=>x!==editingCategory&&normalize(x)===normalize(name))){alert('Такая категория уже существует');return;}const old=editingCategory;state.categories=customCategories();if(old){const x=state.categories.find(c=>c.name===old);if(!x){resetCategory();alert('Категория уже изменена на другом устройстве');return;}x.name=name;x.key=key;for(const l of state.lists)for(const i of l.items)if(i.cat===old)i.cat=name;for(const i of state.catalog)if(i.cat===old)i.cat=name;if(filter===old)filter=name;}else state.categories.push({name,key});resetCategory();save()};
 const defaultIcon=el('option','Иконка категории');defaultIcon.value='';$('customIcon').append(defaultIcon);for(const x of baseEntries){const o=el('option',x.name);o.value=x.key;$('customIcon').append(o)}
 $('customIcon').onchange=previewIcon;$('customCat').onchange=previewIcon;previewIcon();
 $('name').oninput=()=>{$('cat').value='auto';drawSuggestions()};
@@ -316,7 +326,7 @@ $('share').onclick = async()=>{
 let db=null, user=null, family=null, busy=false, pending=false, reading=false;
 const personal=()=>{try{return JSON.parse(localStorage.getItem(storageKey))||{active:'home',lists:[{id:'home',name:'Домой',items:[]}],catalog:[]}}catch{return {active:'home',lists:[{id:'home',name:'Домой',items:[]}],catalog:[]}}};
 const status=t=>{$('cloudStatus').textContent=t};
-function lockEdits(lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#content button,#content input,#clear,#catalogForm input,#catalogForm select,#catalogForm button,#customEntries button')){if(lock)x.disabled=true;}if(!lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#catalogForm input,#catalogForm select,#catalogForm button'))x.disabled=false;render();}}
+function lockEdits(lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#content button,#content input,#clear,#catalogForm input,#catalogForm select,#catalogForm button,#customEntries button,#categoryForm input,#categoryForm select,#categoryForm button,#categoryEntries button')){if(lock)x.disabled=true;}if(!lock){for(const x of document.querySelectorAll('#add input,#add button,#cat,#lists,#newList,#catalogForm input,#catalogForm select,#catalogForm button,#categoryForm input,#categoryForm select,#categoryForm button'))x.disabled=false;render();}}
 function controls(){ $('authBox').hidden=!!user; $('accountBox').hidden=!user; $('account').textContent=user?.email||''; $('noFamily').hidden=!!family; $('familyBox').hidden=!family; $('inviteFamily').hidden=!family?.owner; $('rotateInvite').hidden=!family?.owner; $('leaveFamily').hidden=!!family?.owner; $('memberCount').textContent=family?'Участников: '+family.members:''; for(const id of ['retrySave','copyDraft','discardDraft']){$(id).hidden=!pending;$(id).disabled=busy;} $('logout').disabled=busy||pending; $('leaveFamily').disabled=busy||pending; }
 async function rpc(name,args={}){const {data,error}=await db.rpc(name,args);if(error)throw error;return data;}
 function accept(f){const active=state.active;family=f;if(f){state=f.payload;state.catalog=state.catalog||[];if(state.lists.some(l=>l.id===active))state.active=active; $('notice').textContent='Семейный список · общие данные';}else{state=personal();state.catalog=state.catalog||[];$('notice').textContent='Личный список · данные на устройстве';}render();controls();}
