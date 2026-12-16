@@ -32,11 +32,11 @@ li button{padding:7px 10px;border-radius:12px}
 .hero-note{font-size:13px}#notice{font-size:13px}.empty{padding:8px 2px 2px}
 .catalog-note{font-size:13px;line-height:1.45}
 @media (max-width:430px){#filters{grid-template-columns:repeat(3,minmax(0,1fr))}h1{font-size:34px}}
-.suggestions:empty{display:none}.suggestions{background:white;border-radius:16px;padding:6px;border:1px solid #d5ddd2}.suggestion{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#233e35;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px}.suggestion:last-child{border:0}.suggestion small{display:block}.catalog-form{display:grid;gap:8px}.catalog-form input,.catalog-form select{width:100%}.catalog-entry{display:flex;align-items:center;gap:8px;margin:8px 0}.vector svg{width:100%;height:100%}details summary{cursor:pointer;font-weight:600} .version{font-size:11px;color:#65756b;letter-spacing:0}#categorySettings{background:white;border-radius:20px;padding:14px;margin:12px 0}#categorySettings summary{cursor:pointer;font-weight:600}#categoryForm{margin-top:12px}#categoryEntries .catalog-entry{margin-top:8px}</style>
+.suggestions:empty{display:none}.suggestions{background:white;border-radius:16px;padding:6px;border:1px solid #d5ddd2}.suggestion{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#233e35;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px}.suggestion:last-child{border:0}.suggestion small{display:block}.catalog-form{display:grid;gap:8px}.catalog-form input,.catalog-form select{width:100%}.catalog-entry{display:flex;align-items:center;gap:8px;margin:8px 0}.vector svg{width:100%;height:100%}details summary{cursor:pointer;font-weight:600} .version{font-size:11px;color:#65756b;letter-spacing:0}#categorySettings{background:white;border-radius:20px;padding:14px;margin:12px 0}#categorySettings summary{cursor:pointer;font-weight:600}#categoryForm{margin-top:12px}#categoryEntries .catalog-entry{margin-top:8px}.purchased{background:#eaece5;box-shadow:none}.purchased summary{padding:10px 0;color:#52675a;cursor:pointer}.purchased li .thumb{filter:grayscale(.85);opacity:.65}.purchased li .grow{text-decoration:none;color:#788377}.purchased li input{accent-color:#527f65}.purchased li .actions{opacity:.7}.purchased ul{margin-top:8px}</style>
 </head>
 <body>
 <main>
-<header>ХВАТАЙ ЕДУ. <span class="version">0.6.2</span></header>
+<header>ХВАТАЙ ЕДУ. <span class="version">0.6.3</span></header>
 <h1>Мои покупки</h1>
 <p class="muted">Премиальный список покупок с векторными миниатюрами.</p>
 <p id="notice" role="status">Личная версия · данные на этом устройстве</p>
@@ -67,7 +67,7 @@ li button{padding:7px 10px;border-radius:12px}
 </select>
 <details id="categorySettings"><summary>Мои категории · добавить / изменить</summary><form id="categoryForm" class="catalog-form"><input id="categoryName" required maxlength="40" placeholder="Название категории"><select id="categoryIcon" aria-label="Иконка категории"></select><div id="categoryPreview"></div><button>Сохранить категорию</button><button type="button" class="light" id="categoryCancel">Отмена</button></form><div id="categoryEntries"></div></details><details id="filterPanel" open><summary>Категории · фильтр</summary><div id="filters" aria-label="Фильтр по категориям"></div></details>
 <div id="content"></div>
-<button id="clear" class="light">Очистить купленное</button>
+<button id="clear" hidden type="button">Удалить купленное</button>
 <section>
   <h2><span id="libIcon"></span>Встроенная библиотека</h2>
   <p class="catalog-note">Добавляйте свои продукты, выбирайте категорию и готовую векторную миниатюру. Они будут появляться в подсказках.</p><details><summary>Мой каталог</summary><form id="catalogForm" class="catalog-form"><input id="customName" required maxlength="100" placeholder="Название продукта"><select id="customCat" aria-label="Категория продукта"></select><select id="customIcon" aria-label="Миниатюра продукта"></select><div id="iconPreview"></div><button>Сохранить продукт</button></form><div id="customEntries"></div></details>
@@ -271,6 +271,7 @@ function fillCategories(){for(const id of ['cat','customCat']){const field=$(id)
 function categoryPreview(){$('categoryPreview').replaceChildren(vectorIcon('product',$('categoryIcon').value,'thumb'))}
 function resetCategory(){editingCategory=null;$('categoryName').value='';$('categoryIcon').value='box';categoryPreview()}
 function drawCategories(){fillCategories();$('categoryEntries').replaceChildren();for(const x of customCategories()){const r=el('div');r.className='catalog-entry';const t=el('span',x.name);t.className='grow';const e=el('button','✎');e.type='button';e.className='light';e.onclick=()=>{if(busy||pending)return;editingCategory=x.name;$('categoryName').value=x.name;$('categoryIcon').value=x.key;categoryPreview()};const d=el('button','×');d.type='button';d.className='light';d.onclick=()=>{if(busy||pending)return;if(!confirm(CATEGORY_ORDER.includes(x.name)?'Удалить свою настройку категории? Стандартная категория останется.':'Удалить категорию? Товары будут перенесены в «Прочее».'))return;if(!CATEGORY_ORDER.includes(x.name)){for(const l of state.lists)for(const i of l.items)if(i.cat===x.name)i.cat='Прочее';for(const i of state.catalog)if(i.cat===x.name)i.cat='Прочее';}state.categories=customCategories().filter(c=>c.name!==x.name);if(filter===x.name)filter='Все';resetCategory();save()};r.append(vectorIcon('category',x.name),t,e,d);$('categoryEntries').append(r)}}
+const purchasedOpen = new Map();
 function render(){if(!["Все",...categoryNames()].includes(filter))filter="Все";drawCategories();drawCatalog();drawSuggestions();
   $('libIcon').replaceChildren(vectorIcon('category','Все','thumb small'));
   const l = current();
@@ -301,17 +302,28 @@ function render(){if(!["Все",...categoryNames()].includes(filter))filter="В�
     .sort((a,b)=> (a==='Уже в корзине') - (b==='Уже в корзине'));
 
   for(const cat of groups){
+    const bought = cat==='Уже в корзине';
     const s = el('section');
-    const h = el('h2');
-    h.append(vectorIcon('category', cat, 'thumb small'));
-    h.append(document.createTextNode(cat));
-    s.append(h);
+    let target=s;
+    if(bought){
+      s.className='purchased';
+      const details=el('details');
+      const key=l.id;
+      details.open=purchasedOpen.get(key)||false;
+      const summary=el('summary');
+      const count=shown.filter(i=>i.done).length;
+      function label(){summary.textContent=`${details.open?'Скрыть':'Показать'} купленные товары (${count})`;}
+      label(); details.ontoggle=()=>{purchasedOpen.set(key,details.open);label()};
+      details.append(summary);s.append(details);target=details;
+    }else{
+      const h=el('h2');h.append(vectorIcon('category',cat,'thumb small'));h.append(document.createTextNode(cat));s.append(h);
+    }
     const ul = el('ul');
 
     for(const i of shown.filter(item => (item.done ? 'Уже в корзине' : item.cat)===cat)){
       const li = el('li'); if(i.done)li.className='done';
       const c = el('input'); c.type='checkbox'; c.checked=i.done; c.setAttribute('aria-label', i.name);
-      c.onchange = ()=>{i.done=c.checked;save()};
+      c.onchange = ()=>{if(busy||pending){c.checked=i.done;return;}i.done=c.checked;save()};
       const iconKey = productIconKey(i);
       const icon = iconKey ? vectorIcon('product', iconKey, 'thumb') : vectorIcon('category', i.cat || 'Прочее', 'thumb');
       const n = el('span', i.name); n.className='grow';
@@ -328,15 +340,16 @@ function render(){if(!["Все",...categoryNames()].includes(filter))filter="В�
         save();
       };
       const del = el('button','×'); del.className='light'; del.setAttribute('aria-label','Удалить '+i.name);
-      del.onclick = ()=>{l.items = l.items.filter(x=>x.id!==i.id); save()};
+      del.onclick = ()=>{if(busy||pending)return;if(i.done&&!confirm('Удалить товар из купленных навсегда?'))return;l.items = l.items.filter(x=>x.id!==i.id); save()};
       actions.append(edit,del);
       li.append(c,icon,n,q,actions);
       ul.append(li);
     }
-    s.append(ul);
+    target.append(ul);
     $('content').append(s);
   }
 
+  if(shown.length && shown.every(i=>i.done)){$('content').prepend(el('p','Все покупки выполнены. Снимите отметку в купленных товарах, чтобы купить снова.'));}
   if(!shown.length){
     const p = el('p', l.items.length ? 'В этой категории пока нет покупок.' : 'Список пока пуст. Добавьте первую покупку.');
     p.className='empty';
@@ -369,7 +382,7 @@ $('newList').onclick = ()=>{
   const name = prompt('Название списка'); if(!name?.trim()) return;
   const id = uid(); state.lists.push({id,name:name.trim().slice(0,60),items:[]}); state.active=id; save();
 };
-$('clear').onclick = ()=>{if(confirm('Удалить все купленные позиции?')){current().items=current().items.filter(i=>!i.done);save()}};
+$('clear').onclick = null;
 $('share').onclick = async()=>{
   const l = current();
   const text = l.name + '\n' + l.items.filter(i=>!i.done).map(i=>'• '+i.name+(i.qty?' — '+i.qty:'')).join('\n');
