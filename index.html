@@ -1,5 +1,316 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#233e35"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><title>Хватай Еду</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f6f3eb;color:#233e35;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}main{max-width:560px;margin:auto;padding: max(24px,env(safe-area-inset-top)) 20px 40px}h1{font-size:38px;letter-spacing:-1.6px;margin:20px 0 4px}small,.muted{color:#65756b}header{font-weight:800;letter-spacing:2px}button,input,select{font:inherit;border:1px solid #d5ddd2;border-radius:12px;padding:12px;min-width:0}button{background:#233e35;color:white;cursor:pointer}button.light{background:#e5e9df;color:#233e35}input,select{background:white;color:#233e35}form,.row{display:flex;gap:8px;align-items:center;margin:10px 0}form input:first-child,.grow{flex:1;min-width:0}#qty{width:88px}section{background:white;padding:16px;border-radius:20px;margin:12px 0}h2{font-size:14px;text-transform:uppercase;letter-spacing:1px}progress{width:100%;accent-color:#527f65}li{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}ul{padding:0;margin:0;list-style:none}li input{width:22px;height:22px;accent-color:#233e35}li button{padding:6px 10px}li.done .grow{text-decoration:line-through;color:#788377}#notice{font-size:13px}#lists{flex:1}button:disabled{opacity:.5}</style></head><body><main><header>ХВАТАЙ ЕДУ.</header><h1>Мои покупки</h1><p class="muted">Всё нужное. В одном списке.</p><p id="notice" role="status">Личная версия · данные на этом устройстве</p><div class="row"><select id="lists" aria-label="Список"></select><button id="newList" class="light" aria-label="Создать список">+ Список</button></div><section><strong id="count"></strong><progress id="progress" max="1" value="0"></progress></section><form id="add"><input id="name" required maxlength="100" placeholder="Что купить?" aria-label="Название"><input id="qty" maxlength="30" placeholder="Кол-во" aria-label="Количество"><button>+</button></form><select id="cat" aria-label="Категория"><option>Прочее</option><option>Овощи и фрукты</option><option>Молочные продукты</option><option>Мясо и рыба</option><option>Бакалея</option><option>Для дома</option></select><div id="content"></div><button id="clear" class="light">Очистить купленное</button><section><h2>Семейный доступ</h2><p class="muted">В этой версии ещё нет синхронизации. Можно отправить текст списка, но изменения на другом телефоне не передаются.</p><button id="share" class="light">Отправить список</button></section></main><script>
-const $=id=>document.getElementById(id);const key='hvatay-v1';let state={active:'home',lists:[{id:'home',name:'Домой',items:[]}]};try{const saved=localStorage.getItem(key);if(saved)state=JSON.parse(saved)}catch(e){$('notice').textContent='Не удалось прочитать сохранённые данные'}const uid=()=>crypto.randomUUID();const current=()=>state.lists.find(l=>l.id===state.active)||state.lists[0];function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){$('notice').textContent='Не удалось сохранить данные'}render()}function el(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x}function render(){const l=current();$('lists').replaceChildren();for(const a of state.lists){const o=el('option',a.name);o.value=a.id;$('lists').append(o)}$('lists').value=l.id;const done=l.items.filter(i=>i.done).length;$('count').textContent=`Куплено ${done} из ${l.items.length}`;$('progress').max=Math.max(1,l.items.length);$('progress').value=done;$('clear').disabled=!done;$('content').replaceChildren();for(const cat of [...new Set(l.items.map(i=>i.done?'Уже в корзине':i.cat))].sort((a,b)=>(a==='Уже в корзине')-(b==='Уже в корзине'))){const s=el('section');s.append(el('h2',cat));const ul=el('ul');for(const i of l.items.filter(i=>(i.done?'Уже в корзине':i.cat)===cat)){const li=el('li');if(i.done)li.className='done';const c=el('input');c.type='checkbox';c.checked=i.done;c.setAttribute('aria-label',i.name);c.onchange=()=>{i.done=c.checked;save()};const n=el('span',i.name);n.className='grow';const q=el('small',i.qty);const edit=el('button','✎');edit.className='light';edit.setAttribute('aria-label','Редактировать '+i.name);edit.onclick=()=>{const v=prompt('Название',i.name);if(!v?.trim())return;const qty=prompt('Количество',i.qty);if(qty===null)return;i.name=v.trim().slice(0,100);i.qty=qty.slice(0,30);save()};const del=el('button','×');del.className='light';del.setAttribute('aria-label','Удалить '+i.name);del.onclick=()=>{l.items=l.items.filter(x=>x.id!==i.id);save()};li.append(c,n,q,edit,del);ul.append(li)}s.append(ul);$('content').append(s)}if(!l.items.length)$('content').append(el('p','Список пока пуст. Добавьте первую покупку.'))}
-$('add').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(!n)return;current().items.push({id:uid(),name:n,qty:$('qty').value.trim(),cat:$('cat').value,done:false});$('name').value='';$('qty').value='';save()};$('lists').onchange=e=>{state.active=e.target.value;save()};$('newList').onclick=()=>{const n=prompt('Название списка');if(!n?.trim())return;const id=uid();state.lists.push({id,name:n.trim().slice(0,60),items:[]});state.active=id;save()};$('clear').onclick=()=>{if(confirm('Удалить все купленные позиции?')){current().items=current().items.filter(i=>!i.done);save()}};$('share').onclick=async()=>{const l=current();const text=l.name+'\n'+l.items.filter(i=>!i.done).map(i=>'• '+i.name+' '+i.qty).join('\n');try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);alert('Список скопирован')}}catch(e){if(e.name!=='AbortError')alert('Не удалось отправить список')}};render();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-</script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#233e35">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Хватай Еду</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3eb;color:#233e35;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{max-width:620px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 20px 40px}
+header{font-weight:800;letter-spacing:2px}h1{font-size:38px;letter-spacing:-1.6px;margin:20px 0 4px}.muted,small{color:#65756b}
+section{background:#fff;padding:16px;border-radius:22px;margin:12px 0;box-shadow:0 6px 16px rgba(35,62,53,.05)}
+button,input,select{font:inherit;border:1px solid #d5ddd2;border-radius:14px;padding:12px;min-width:0}
+button{background:#233e35;color:#fff;cursor:pointer}button.light{background:#e5e9df;color:#233e35}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,select{background:white;color:#233e35}
+form,.row{display:flex;gap:8px;align-items:center;margin:10px 0}form input:first-child,.grow,#lists{flex:1;min-width:0}
+#qty{width:90px}#cat{width:100%}h2{font-size:14px;text-transform:uppercase;letter-spacing:1px;display:flex;align-items:center;gap:8px}
+progress{width:100%;accent-color:#527f65}ul{padding:0;margin:0;list-style:none}
+li{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid #eee}li:last-child{border-bottom:none}
+li input{width:22px;height:22px;accent-color:#233e35}li.done .grow{text-decoration:line-through;color:#788377}
+li .grow{overflow-wrap:anywhere}.actions{display:flex;gap:6px}
+li button{padding:7px 10px;border-radius:12px}
+#filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.filter{background:white;color:#233e35;padding:9px 4px;font-size:11px;overflow-wrap:anywhere;min-height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.filter[aria-pressed=true]{background:#d6e4d6;border:2px solid #527f65}
+.filter .label{text-align:center;line-height:1.15}
+.vector{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.vector svg{display:block}.thumb{width:44px;height:44px;background:#f4f0e6;border-radius:14px;padding:6px;border:1px solid #ece7dc}.thumb.small{width:34px;height:34px;padding:4px;border-radius:10px}
+.hero-note{font-size:13px}#notice{font-size:13px}.empty{padding:8px 2px 2px}
+.catalog-note{font-size:13px;line-height:1.45}
+@media (max-width:430px){#filters{grid-template-columns:repeat(3,minmax(0,1fr))}h1{font-size:34px}}
+.suggestions:empty{display:none}.suggestions{background:white;border-radius:16px;padding:6px;border:1px solid #d5ddd2}.suggestion{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#233e35;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px}.suggestion:last-child{border:0}.suggestion small{display:block}.catalog-form{display:grid;gap:8px}.catalog-form input,.catalog-form select{width:100%}.catalog-entry{display:flex;align-items:center;gap:8px;margin:8px 0}.vector svg{width:100%;height:100%}details summary{cursor:pointer;font-weight:600} .version{font-size:11px;color:#65756b;letter-spacing:0}</style>
+</head>
+<body>
+<main>
+<header>ХВАТАЙ ЕДУ. <span class="version">0.4</span></header>
+<h1>Мои покупки</h1>
+<p class="muted">Премиальный список покупок с векторными миниатюрами.</p>
+<p id="notice" role="status">Личная версия · данные на этом устройстве</p>
+<div class="row">
+  <select id="lists" aria-label="Список"></select>
+  <button id="newList" class="light" aria-label="Создать список">+ Список</button>
+</div>
+<section>
+  <strong id="count"></strong>
+  <progress id="progress" max="1" value="0"></progress>
+</section>
+<form id="add">
+  <input id="name" required maxlength="100" placeholder="Что купить?" aria-label="Название">
+  <input id="qty" maxlength="30" placeholder="Кол-во" aria-label="Количество">
+  <button>+</button>
+</form>
+<div id="suggestions" class="suggestions" aria-label="Подсказки продуктов"></div>
+<select id="cat" aria-label="Категория">
+  <option value="auto">Автоматическая категория</option>
+  <option>Прочее</option>
+  <option>Овощи и фрукты</option>
+  <option>Молочные продукты</option>
+  <option>Мясо и рыба</option>
+  <option>Бакалея</option>
+  <option>Хлеб и выпечка</option>
+  <option>Напитки</option>
+  <option>Для дома</option>
+</select>
+<div id="filters" aria-label="Фильтр по категориям"></div>
+<div id="content"></div>
+<button id="clear" class="light">Очистить купленное</button>
+<section>
+  <h2><span id="libIcon"></span>Встроенная библиотека</h2>
+  <p class="catalog-note">Добавляйте свои продукты, выбирайте категорию и готовую векторную миниатюру. Они будут появляться в подсказках.</p><details><summary>Мой каталог</summary><form id="catalogForm" class="catalog-form"><input id="customName" required maxlength="100" placeholder="Название продукта"><select id="customCat" aria-label="Категория продукта"></select><select id="customIcon" aria-label="Миниатюра продукта"></select><div id="iconPreview"></div><button>Сохранить продукт</button></form><div id="customEntries"></div></details>
+</section>
+<section>
+  <h2>Семейный доступ</h2>
+  <p class="muted">Списки и товары имеют постоянные идентификаторы для будущей синхронизации. Облачный сервер пока не подключён. Отправка списка доступна только текстом.</p>
+  <button id="share" class="light">Отправить список</button>
+</section>
+</main>
+<script>
+const CATEGORY_ORDER = ['Все','Овощи и фрукты','Молочные продукты','Мясо и рыба','Бакалея','Хлеб и выпечка','Напитки','Для дома','Прочее','Уже в корзине'];
+const PRODUCT_CATEGORIES = {1:'Овощи и фрукты',2:'Молочные продукты',3:'Мясо и рыба',4:'Бакалея',5:'Хлеб и выпечка',6:'Напитки',7:'Для дома'};
+const PRODUCT_LIBRARY = [
+  {rx:'авокад', key:'avocado', cat:1},{rx:'помидор|томат', key:'tomato', cat:1},{rx:'банан', key:'banana', cat:1},
+  {rx:'яблок', key:'apple', cat:1},{rx:'огур', key:'cucumber', cat:1},{rx:'морков', key:'carrot', cat:1},
+  {rx:'карто', key:'potato', cat:1},{rx:'лук', key:'onion', cat:1},{rx:'чеснок', key:'garlic', cat:1},
+  {rx:'лимон', key:'lemon', cat:1},{rx:'апельсин', key:'orange', cat:1},{rx:'клубник', key:'strawberry', cat:1},
+  {rx:'виноград', key:'grapes', cat:1},{rx:'салат|капуст|айсберг', key:'lettuce', cat:1},{rx:'гриб', key:'mushroom', cat:1},
+  {rx:'молок|кефир', key:'milk', cat:2},{rx:'сыр', key:'cheese', cat:2},{rx:'яйц', key:'eggs', cat:2},
+  {rx:'йогурт|сметан|творог|сливк', key:'yogurt', cat:2},{rx:'масло слив', key:'butter', cat:2},
+  {rx:'куриц|курин|индей', key:'chicken', cat:3},{rx:'говядин|свинин|фарш|стейк|мясо', key:'meat', cat:3},
+  {rx:'рыб|лосос|семг|сёмг|форел|тунец', key:'fish', cat:3},{rx:'кревет', key:'shrimp', cat:3},
+  {rx:'макарон|спагет|паста', key:'pasta', cat:4},{rx:'рис', key:'rice', cat:4},{rx:'греч|овся|круп', key:'grain', cat:4},
+  {rx:'мук', key:'flour', cat:4},{rx:'сахар', key:'sugar', cat:4},{rx:'соль', key:'salt', cat:4},{rx:'масло', key:'oil', cat:4},
+  {rx:'шоколад', key:'chocolate', cat:4},{rx:'печень', key:'cookies', cat:4},
+  {rx:'хлеб|батон', key:'bread', cat:5},{rx:'круассан', key:'croissant', cat:5},{rx:'булк|багет', key:'baguette', cat:5},
+  {rx:'сок', key:'juice', cat:6},{rx:'вод[аыу]|минерал', key:'water', cat:6},{rx:'кофе|чай', key:'coffee', cat:6},
+  {rx:'мыло', key:'soap', cat:7},{rx:'шампун|гель', key:'shampoo', cat:7},{rx:'бумаг|салфет', key:'paper', cat:7},
+  {rx:'губк', key:'sponge', cat:7},{rx:'порошок|средство|чистя', key:'detergent', cat:7}
+];
+
+function svgWrap(inner, viewBox='0 0 64 64'){
+  return `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" fill="none">${inner}</svg>`;
+}
+
+const ICONS = {
+  category: {
+    'Все': svgWrap(`<rect x="12" y="20" width="40" height="26" rx="8" fill="#F7E8C9" stroke="#233E35" stroke-width="2.2"/><path d="M22 20c2-7 5-10 10-10s8 3 10 10" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M24 31h16" stroke="#527F65" stroke-width="2.6" stroke-linecap="round"/><circle cx="42" cy="31" r="3.4" fill="#D96B5D"/>`),
+    'Овощи и фрукты': svgWrap(`<circle cx="24" cy="34" r="12" fill="#F4C95D"/><path d="M38 22c8 0 14 6 14 14 0 7-6 12-13 12-8 0-13-5-13-12 0-6 4-12 12-14Z" fill="#7CC576"/><path d="M32 21c4-6 10-8 16-6-1 5-5 9-11 10" fill="#5AA35A"/><path d="M31 17c0 8-1 12-5 15" stroke="#233E35" stroke-width="2" stroke-linecap="round"/>`),
+    'Молочные продукты': svgWrap(`<path d="M24 12h16v10l4 6v20a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V18l4-6V12Z" fill="#F5FBFF" stroke="#233E35" stroke-width="2.2"/><path d="M24 22h20" stroke="#8BC5E8" stroke-width="3"/><path d="M30 31c5 2 7 5 7 9" stroke="#8BC5E8" stroke-width="2.8" stroke-linecap="round"/>`),
+    'Мясо и рыба': svgWrap(`<path d="M13 34c8-12 21-17 31-11 6 3 8 11 7 17-9 4-19 5-31 0-4-2-7-4-7-6Z" fill="#78C7C9" stroke="#233E35" stroke-width="2.2"/><circle cx="39" cy="31" r="2" fill="#233E35"/><path d="M44 40l9 6V22l-9 6" fill="#A8E0E2" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/>`),
+    'Бакалея': svgWrap(`<path d="M18 20h28l-3 29H21l-3-29Z" fill="#E8D5B5" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><path d="M25 20c0-6 3-10 7-10 5 0 8 4 8 10" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M28 31c2-4 5-6 8-6 4 0 6 2 8 6" stroke="#C48A4A" stroke-width="2.4" stroke-linecap="round"/><path d="M24 38c2-3 5-5 8-5 4 0 7 2 9 5" stroke="#C48A4A" stroke-width="2.4" stroke-linecap="round"/>`),
+    'Хлеб и выпечка': svgWrap(`<path d="M17 36c0-9 6-16 15-16 4 0 7 1 10 4 9 1 13 6 13 13 0 7-5 11-12 11H27c-6 0-10-5-10-12Z" fill="#E8B36A" stroke="#233E35" stroke-width="2.2"/><path d="M25 32c0-4 3-7 7-7M34 28c0-3 3-5 6-5" stroke="#FFF5D7" stroke-width="2.2" stroke-linecap="round"/>`),
+    'Напитки': svgWrap(`<rect x="21" y="13" width="22" height="38" rx="10" fill="#D8F0FA" stroke="#233E35" stroke-width="2.2"/><path d="M27 13V9h10v4" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M25 32h14" stroke="#79B7D9" stroke-width="3" stroke-linecap="round"/><path d="M29 39h6" stroke="#79B7D9" stroke-width="3" stroke-linecap="round"/>`),
+    'Для дома': svgWrap(`<path d="M24 16h16l6 8v24a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V24l6-8Z" fill="#E7F3EF" stroke="#233E35" stroke-width="2.2"/><path d="M31 16V9h8" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M35 28c4 1 8 4 9 10" stroke="#6FAE97" stroke-width="2.8" stroke-linecap="round"/><circle cx="30" cy="31" r="4" fill="#C9E5DB" stroke="#233E35" stroke-width="2"/>`),
+    'Прочее': svgWrap(`<rect x="16" y="18" width="32" height="30" rx="6" fill="#EEE9DE" stroke="#233E35" stroke-width="2.2"/><path d="M16 28h32M32 18v30" stroke="#C6B9A4" stroke-width="2.2"/><path d="M28 13h8" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/>`),
+    'Уже в корзине': svgWrap(`<circle cx="32" cy="32" r="20" fill="#DDEBDE" stroke="#233E35" stroke-width="2.2"/><path d="M23 32l6 6 12-13" stroke="#527F65" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`)
+  },
+  product: {
+    avocado: svgWrap(`<path d="M32 18c9 0 17 9 17 18S42 52 32 52 15 45 15 36s8-18 17-18Z" fill="#88C96C" stroke="#233E35" stroke-width="2.2"/><path d="M33 24c6 0 11 6 11 12s-4 11-11 11c-6 0-11-5-11-11s5-12 11-12Z" fill="#BEE4A6"/><circle cx="33" cy="37" r="6" fill="#9B6A3F"/><path d="M31 16c2-4 5-6 9-7" stroke="#5D9C4B" stroke-width="2.2" stroke-linecap="round"/>`),
+    tomato: svgWrap(`<circle cx="32" cy="34" r="14" fill="#E5655A" stroke="#233E35" stroke-width="2.2"/><path d="M31 18c3 4 7 6 12 6-1 2-3 4-6 5-2-2-4-5-6-11Z" fill="#5FAE64"/><path d="M31 18c-3 4-7 6-12 6 1 2 3 4 6 5 2-2 4-5 6-11Z" fill="#6FC375"/>`),
+    banana: svgWrap(`<path d="M18 35c4 10 18 15 28 6 4-3 6-6 8-12-7 4-14 6-22 6-5 0-9-1-14-3Z" fill="#F4D35E" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><path d="M18 35c9 2 18 0 25-5" stroke="#E8B93A" stroke-width="2.2" stroke-linecap="round"/>`),
+    apple: svgWrap(`<circle cx="26" cy="35" r="12" fill="#E55E58" stroke="#233E35" stroke-width="2.2"/><circle cx="38" cy="35" r="12" fill="#E55E58" stroke="#233E35" stroke-width="2.2"/><path d="M32 22c0-5 2-9 7-11" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M34 16c4-3 8-3 12-1-2 4-6 6-10 6" fill="#6CB86D"/>`),
+    cucumber: svgWrap(`<rect x="16" y="26" width="34" height="12" rx="6" fill="#79BE6B" stroke="#233E35" stroke-width="2.2"/><circle cx="23" cy="32" r="1.5" fill="#D9F2C9"/><circle cx="31" cy="32" r="1.5" fill="#D9F2C9"/><circle cx="39" cy="32" r="1.5" fill="#D9F2C9"/>`),
+    carrot: svgWrap(`<path d="M21 21c10 3 17 11 21 21-11 3-21-2-26-12-2-4-2-7 5-9Z" fill="#F29B4B" stroke="#233E35" stroke-width="2.2"/><path d="M22 21c-3-5-3-8-2-11 5 1 8 3 11 7M26 20c1-5 3-8 7-10 1 5 0 8-2 11" stroke="#68B46A" stroke-width="2.2" stroke-linecap="round"/>`),
+    potato: svgWrap(`<path d="M19 32c0-8 6-14 15-14 8 0 14 5 14 14s-6 14-14 14c-9 0-15-6-15-14Z" fill="#D9B27A" stroke="#233E35" stroke-width="2.2"/><circle cx="28" cy="28" r="1.8" fill="#B18854"/><circle cx="38" cy="34" r="1.8" fill="#B18854"/><circle cx="29" cy="39" r="1.8" fill="#B18854"/>`),
+    onion: svgWrap(`<path d="M32 15c6 5 12 11 12 20 0 8-5 14-12 14s-12-6-12-14c0-9 6-15 12-20Z" fill="#E7D7C6" stroke="#233E35" stroke-width="2.2"/><path d="M32 15c0-3 1-5 4-7" stroke="#6CB86D" stroke-width="2.2" stroke-linecap="round"/><path d="M32 20v24" stroke="#D4BBA3" stroke-width="2"/>`),
+    garlic: svgWrap(`<path d="M28 21c0-6 4-10 10-10 0 5-1 8-4 10" fill="#6EB96D"/><path d="M32 18c8 0 13 6 13 15 0 9-5 15-13 15S19 42 19 33c0-9 5-15 13-15Z" fill="#F7F1E7" stroke="#233E35" stroke-width="2.2"/><path d="M32 20v26" stroke="#DDD3C6" stroke-width="2"/>`),
+    lemon: svgWrap(`<path d="M14 32c0-8 8-14 18-14s18 6 18 14-8 14-18 14-18-6-18-14Z" fill="#F4D35E" stroke="#233E35" stroke-width="2.2"/><path d="M18 32h28" stroke="#E6B930" stroke-width="2.2"/>`),
+    orange: svgWrap(`<circle cx="32" cy="33" r="14" fill="#F29B3D" stroke="#233E35" stroke-width="2.2"/><path d="M30 18c3-5 8-7 13-5-1 4-4 7-9 8" fill="#68B46A"/>`),
+    strawberry: svgWrap(`<path d="M32 21c9 0 14 7 14 14 0 8-6 14-14 14s-14-6-14-14c0-7 5-14 14-14Z" fill="#E45D64" stroke="#233E35" stroke-width="2.2"/><path d="M24 21c2-4 5-6 8-7 3 1 6 3 8 7" fill="#68B46A"/><g fill="#FFF3C8"><circle cx="26" cy="31" r="1.2"/><circle cx="33" cy="29" r="1.2"/><circle cx="38" cy="35" r="1.2"/><circle cx="29" cy="38" r="1.2"/></g>`),
+    grapes: svgWrap(`<circle cx="24" cy="29" r="5" fill="#8C69C6"/><circle cx="32" cy="26" r="5" fill="#8C69C6"/><circle cx="40" cy="29" r="5" fill="#8C69C6"/><circle cx="27" cy="37" r="5" fill="#8C69C6"/><circle cx="35" cy="37" r="5" fill="#8C69C6"/><path d="M30 18c3-4 7-6 12-5-1 4-4 6-8 7" fill="#68B46A"/><path d="M31 18c0 5 0 8-3 11" stroke="#233E35" stroke-width="2" stroke-linecap="round"/>`),
+    lettuce: svgWrap(`<path d="M17 35c0-9 6-16 15-16 2-4 7-6 12-5 0 4-1 7-4 9 4 3 7 8 7 13 0 9-7 15-15 15-9 0-15-7-15-16Z" fill="#91C86E" stroke="#233E35" stroke-width="2.2"/><path d="M22 35c4-3 10-5 18-5" stroke="#B7E49A" stroke-width="2.2" stroke-linecap="round"/>`),
+    mushroom: svgWrap(`<path d="M16 30c2-9 9-14 16-14s14 5 16 14H16Z" fill="#D4B295" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><rect x="26" y="30" width="12" height="17" rx="5" fill="#F6EEE5" stroke="#233E35" stroke-width="2.2"/>`),
+    milk: svgWrap(`<path d="M24 12h16v10l4 6v20a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V18l4-6V12Z" fill="#F5FBFF" stroke="#233E35" stroke-width="2.2"/><path d="M24 22h20" stroke="#8BC5E8" stroke-width="3"/><path d="M31 31c4 2 6 5 6 9" stroke="#8BC5E8" stroke-width="2.8" stroke-linecap="round"/>`),
+    cheese: svgWrap(`<path d="M18 40V22l26 7v18H18Z" fill="#F2CC4D" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><circle cx="31" cy="31" r="3" fill="#E8B93A"/><circle cx="38" cy="37" r="2.4" fill="#E8B93A"/><circle cx="26" cy="36" r="1.8" fill="#E8B93A"/>`),
+    eggs: svgWrap(`<ellipse cx="25" cy="34" rx="8" ry="11" fill="#F7F1E7" stroke="#233E35" stroke-width="2.2"/><ellipse cx="39" cy="34" rx="8" ry="11" fill="#F7F1E7" stroke="#233E35" stroke-width="2.2"/>`),
+    yogurt: svgWrap(`<path d="M23 22h18l-2 22H25l-2-22Z" fill="#F7F2FD" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><path d="M21 22h22" stroke="#B58DD9" stroke-width="3" stroke-linecap="round"/><path d="M28 18h8" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/>`),
+    butter: svgWrap(`<rect x="17" y="28" width="30" height="16" rx="6" fill="#F4D35E" stroke="#233E35" stroke-width="2.2"/><path d="M20 24h24v6H20z" fill="#FFF5D1" stroke="#233E35" stroke-width="2"/>`),
+    chicken: svgWrap(`<path d="M19 35c0-7 5-12 12-12 4 0 6 1 9 4 6 0 10 4 10 10 0 7-5 12-12 12H31c-7 0-12-6-12-14Z" fill="#D98B6F" stroke="#233E35" stroke-width="2.2"/><circle cx="44" cy="21" r="5" fill="#F7F1E7" stroke="#233E35" stroke-width="2.2"/><circle cx="47" cy="18" r="2" fill="#F7F1E7" stroke="#233E35" stroke-width="2.2"/>`),
+    meat: svgWrap(`<path d="M22 24c5-6 13-7 19-3 7 4 10 13 4 21-5 6-14 9-22 6-7-3-9-15-1-24Z" fill="#C76E6A" stroke="#233E35" stroke-width="2.2"/><circle cx="37" cy="33" r="5" fill="#F6D9D5"/>`),
+    fish: svgWrap(`<path d="M13 34c8-12 21-17 31-11 6 3 8 11 7 17-9 4-19 5-31 0-4-2-7-4-7-6Z" fill="#78C7C9" stroke="#233E35" stroke-width="2.2"/><circle cx="39" cy="31" r="2" fill="#233E35"/><path d="M44 40l9 6V22l-9 6" fill="#A8E0E2" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/>`),
+    shrimp: svgWrap(`<path d="M45 23c-4-4-10-5-15-2-8 5-9 17-1 23 5 4 12 4 17 0" stroke="#E68A72" stroke-width="6" stroke-linecap="round"/><circle cx="43" cy="23" r="2" fill="#233E35"/><path d="M20 42l-4 5M25 45l-3 6M31 46l-1 6" stroke="#233E35" stroke-width="2" stroke-linecap="round"/>`),
+    pasta: svgWrap(`<path d="M20 42c0-9 5-16 12-16s12 7 12 16H20Z" fill="#F2CC75" stroke="#233E35" stroke-width="2.2"/><path d="M24 26h16" stroke="#C48A4A" stroke-width="2.2"/><path d="M27 22c0-4 2-7 5-9M37 22c0-4-2-7-5-9" stroke="#E2B85E" stroke-width="2" stroke-linecap="round"/>`),
+    rice: svgWrap(`<path d="M18 34c0-7 6-12 14-12s14 5 14 12v7H18v-7Z" fill="#DDB88A" stroke="#233E35" stroke-width="2.2"/><path d="M22 34c3-4 7-6 10-6 4 0 8 2 10 6" stroke="#F7F1E7" stroke-width="2.4" stroke-linecap="round"/>`),
+    grain: svgWrap(`<path d="M32 15v34" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M32 20c-8 2-11 7-11 12 6-1 10-5 11-12ZM32 28c8 2 11 7 11 12-6-1-10-5-11-12ZM32 36c-8 2-10 6-10 10 5-1 8-4 10-10ZM32 42c7 1 9 4 9 8-5-1-7-3-9-8Z" fill="#E8C166"/>`),
+    flour: svgWrap(`<path d="M18 22h28l-3 27H21l-3-27Z" fill="#E8D5B5" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 31c3-3 7-4 11-4 3 0 6 1 8 4" stroke="#C48A4A" stroke-width="2.2" stroke-linecap="round"/>`),
+    sugar: svgWrap(`<rect x="21" y="20" width="22" height="28" rx="6" fill="#FAF7F0" stroke="#233E35" stroke-width="2.2"/><path d="M25 28h14M25 34h10" stroke="#D8CEC0" stroke-width="2.2" stroke-linecap="round"/>`),
+    salt: svgWrap(`<path d="M24 17h16l4 10v17a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V27l4-10Z" fill="#F4F8FB" stroke="#233E35" stroke-width="2.2"/><path d="M28 27h8" stroke="#93B4C6" stroke-width="2.4" stroke-linecap="round"/><circle cx="32" cy="36" r="4" fill="#CFE0EA"/>`),
+    oil: svgWrap(`<rect x="24" y="15" width="16" height="34" rx="8" fill="#F2D36A" stroke="#233E35" stroke-width="2.2"/><path d="M28 15V11h8v4" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M28 32h8" stroke="#D0A83E" stroke-width="2.4" stroke-linecap="round"/>`),
+    chocolate: svgWrap(`<rect x="20" y="18" width="24" height="30" rx="4" fill="#8B5A3C" stroke="#233E35" stroke-width="2.2"/><path d="M20 28h24M28 18v30M36 18v30" stroke="#C98A61" stroke-width="2"/>`),
+    cookies: svgWrap(`<circle cx="26" cy="34" r="10" fill="#D8A46A" stroke="#233E35" stroke-width="2.2"/><circle cx="39" cy="29" r="8" fill="#E1B17A" stroke="#233E35" stroke-width="2.2"/><g fill="#8B5A3C"><circle cx="24" cy="31" r="1.6"/><circle cx="29" cy="36" r="1.6"/><circle cx="40" cy="26" r="1.4"/></g>`),
+    bread: svgWrap(`<path d="M17 36c0-9 6-16 15-16 4 0 7 1 10 4 9 1 13 6 13 13 0 7-5 11-12 11H27c-6 0-10-5-10-12Z" fill="#E8B36A" stroke="#233E35" stroke-width="2.2"/><path d="M25 32c0-4 3-7 7-7M34 28c0-3 3-5 6-5" stroke="#FFF5D7" stroke-width="2.2" stroke-linecap="round"/>`),
+    croissant: svgWrap(`<path d="M18 38c4-10 13-16 24-16 2 5 1 10-2 14 4 0 7 1 10 4-5 5-11 7-18 7-8 0-14-3-18-9 1-1 2-1 4 0Z" fill="#E6B06D" stroke="#233E35" stroke-width="2.2" stroke-linejoin="round"/><path d="M25 35c4 2 9 3 14 2" stroke="#F7D2A3" stroke-width="2.2" stroke-linecap="round"/>`),
+    baguette: svgWrap(`<path d="M15 34c0-4 3-8 7-10l20-8c5-2 10 0 12 4s0 9-5 11l-20 8c-7 3-14 0-14-5Z" fill="#E5B06C" stroke="#233E35" stroke-width="2.2"/><path d="M28 24l3 7M37 21l3 7M45 18l3 7" stroke="#FFF0C6" stroke-width="2.2" stroke-linecap="round"/>`),
+    juice: svgWrap(`<rect x="24" y="17" width="16" height="30" rx="4" fill="#F7D08A" stroke="#233E35" stroke-width="2.2"/><path d="M29 17V12h6v5" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M24 29h16" stroke="#F29B3D" stroke-width="2.6"/><circle cx="32" cy="36" r="4" fill="#F29B3D"/>`),
+    water: svgWrap(`<rect x="24" y="15" width="16" height="34" rx="8" fill="#D8F0FA" stroke="#233E35" stroke-width="2.2"/><path d="M28 15V11h8v4" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M28 31h8" stroke="#79B7D9" stroke-width="2.6" stroke-linecap="round"/><path d="M32 37c3 0 5-2 5-5s-3-7-5-10c-2 3-5 7-5 10s2 5 5 5Z" fill="#A6D8EB"/>`),
+    coffee: svgWrap(`<path d="M18 26h22v10c0 6-4 10-10 10h-2c-6 0-10-4-10-10V26Z" fill="#FFF8EE" stroke="#233E35" stroke-width="2.2"/><path d="M40 28h5c3 0 5 2 5 5s-2 5-5 5h-4" stroke="#233E35" stroke-width="2.2"/><path d="M24 21c0-3 2-5 2-8M31 21c0-3 2-5 2-8" stroke="#8B5A3C" stroke-width="2" stroke-linecap="round"/>`),
+    soap: svgWrap(`<rect x="18" y="24" width="28" height="18" rx="9" fill="#D8ECF7" stroke="#233E35" stroke-width="2.2"/><circle cx="24" cy="20" r="4" fill="#EAF5FB" stroke="#233E35" stroke-width="1.8"/><circle cx="39" cy="18" r="3" fill="#EAF5FB" stroke="#233E35" stroke-width="1.6"/>`),
+    shampoo: svgWrap(`<path d="M24 16h16l4 6v24a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V22l4-6Z" fill="#E7F3EF" stroke="#233E35" stroke-width="2.2"/><path d="M31 16V10h8" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="32" r="6" fill="#C9E5DB" stroke="#6FAE97" stroke-width="2"/>`),
+    paper: svgWrap(`<rect x="21" y="15" width="22" height="34" rx="8" fill="#F8F5EC" stroke="#233E35" stroke-width="2.2"/><circle cx="32" cy="31" r="6" fill="#EEE9DE" stroke="#D8CEC0" stroke-width="1.8"/><circle cx="32" cy="31" r="2.2" fill="#D8CEC0"/>`),
+    sponge: svgWrap(`<rect x="18" y="22" width="28" height="20" rx="6" fill="#F1D66B" stroke="#233E35" stroke-width="2.2"/><path d="M22 28h20M22 34h20" stroke="#D3B249" stroke-width="2" stroke-linecap="round"/>`),
+    detergent: svgWrap(`<path d="M24 15h16l4 8v22a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V23l4-8Z" fill="#EAF5FB" stroke="#233E35" stroke-width="2.2"/><path d="M28 15v-3h8v3" stroke="#233E35" stroke-width="2.2" stroke-linecap="round"/><path d="M27 31h10" stroke="#79B7D9" stroke-width="2.6" stroke-linecap="round"/><path d="M32 37c2-3 4-5 4-8a4 4 0 1 0-8 0c0 3 2 5 4 8Z" fill="#A6D8EB"/>`
+    ),
+    box: svgWrap(`<rect x="16" y="18" width="32" height="30" rx="6" fill="#EEE9DE" stroke="#233E35" stroke-width="2.2"/><path d="M16 28h32M32 18v30" stroke="#C6B9A4" stroke-width="2.2"/>`)
+  }
+};
+
+function vectorIcon(kind, key, cls='thumb'){
+  const html = (ICONS[kind] && ICONS[kind][key]) || ICONS.product.box || ICONS.category['Прочее'];
+  const span = document.createElement('span');
+  span.className = `vector ${cls}`;
+  span.setAttribute('aria-hidden','true');
+  span.innerHTML = html;
+  return span;
+}
+
+const BASE_NAMES = ["Авокадо", "Помидоры", "Бананы", "Яблоки", "Огурцы", "Морковь", "Картофель", "Лук", "Чеснок", "Лимон", "Апельсины", "Клубника", "Виноград", "Салат", "Грибы", "Молоко", "Сыр", "Яйца", "Йогурт", "Сливочное масло", "Курица", "Мясо", "Рыба", "Креветки", "Макароны", "Рис", "Крупа", "Мука", "Сахар", "Соль", "Растительное масло", "Шоколад", "Печенье", "Хлеб", "Круассаны", "Багет", "Сок", "Вода", "Кофе", "Мыло", "Шампунь", "Салфетки", "Губка", "Моющее средство"];
+const normalize = n => String(n).trim().toLowerCase().replace(/ё/g,'е');
+const baseEntries = PRODUCT_LIBRARY.map((x,i)=>({name:BASE_NAMES[i],key:x.key,cat:PRODUCT_CATEGORIES[x.cat],rx:x.rx}));
+const extraEntries = [ ['Молоко без лактозы','milk',2],['Кефир','milk',2],['Творог','yogurt',2],['Сметана','yogurt',2],['Сливки','yogurt',2],['Лосось','fish',3],['Куриное филе','chicken',3],['Говядина','meat',3],['Фарш','meat',3],['Гречка','grain',4],['Овсянка','grain',4],['Чай','coffee',6],['Брокколи','lettuce',1],['Цветная капуста','lettuce',1],['Груша',null,1],['Перец',null,1],['Мандарины','orange',1],['Мороженое',null,2],['Туалетная бумага','paper',7],['Средство для посуды','detergent',7],['Оливковое масло','oil',4],['Спагетти','pasta',4],['Томаты черри','tomato',1] ].map(([name,key,cat])=>({name,key,cat:PRODUCT_CATEGORIES[cat]}));
+function entries(){const m=new Map();for(const x of [...baseEntries,...extraEntries,...state.catalog])m.set(normalize(x.name),x);return [...m.values()]}
+function matchProduct(name){const n=normalize(name);return entries().find(x=>normalize(x.name)===n)||PRODUCT_LIBRARY.find(x=>new RegExp(x.rx,'i').test(name));}
+function autoCategory(name){
+  const found = matchProduct(name);
+  return found ? (PRODUCT_CATEGORIES[found.cat] || found.cat) : 'Прочее';
+}
+function productIconKey(item){
+  const found = matchProduct(item.name);
+  return found ? found.key : null;
+}
+
+let filter = 'Все';
+const $ = id => document.getElementById(id);
+const storageKey = 'hvatay-v1';
+let state = {active:'home',lists:[{id:'home',name:'Домой',items:[]}]};
+try{const saved=localStorage.getItem(storageKey);if(saved)state=JSON.parse(saved)}catch(e){$('notice').textContent='Не удалось прочитать сохранённые данные'}
+state.catalog=Array.isArray(state.catalog)?state.catalog:[];
+const uid = ()=> crypto.randomUUID();
+state.schemaVersion=4;
+for(const l of state.lists){if(!l.id)l.id=uid();for(const i of l.items){if(!i.id)i.id=uid();}}
+const current = ()=> state.lists.find(l=>l.id===state.active) || state.lists[0];
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch(e){$('notice').textContent='Не удалось сохранить данные'}render()}
+function el(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x}
+function drawSuggestions(){const q=normalize($('name').value);$('suggestions').replaceChildren();if(!q)return;const matches=entries().filter(x=>normalize(x.name).includes(q)).sort((a,b)=>Number(normalize(b.name).startsWith(q))-Number(normalize(a.name).startsWith(q))||a.name.localeCompare(b.name,'ru')).slice(0,7);for(const x of matches){const b=el('button');b.type='button';b.className='suggestion';const label=el('span',x.name);label.append(el('small',x.cat));b.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),label);b.onclick=()=>{$('name').value=x.name;$('cat').value=x.cat;$('suggestions').replaceChildren();$('qty').focus()};$('suggestions').append(b)}}
+function drawCatalog(){ $('customEntries').replaceChildren();for(const x of state.catalog){const r=el('div');r.className='catalog-entry';const t=el('span',x.name);t.className='grow';t.append(el('small',' · '+x.cat));const edit=el('button','✎');edit.type='button';edit.className='light';edit.onclick=()=>{$('customName').value=x.name;$('customCat').value=x.cat;$('customIcon').value=x.key||'';previewIcon();};const b=el('button','×');b.type='button';b.className='light';b.onclick=()=>{state.catalog=state.catalog.filter(y=>normalize(y.name)!==normalize(x.name));save()};r.append(x.key?vectorIcon('product',x.key,'thumb'):vectorIcon('category',x.cat,'thumb'),t,edit,b);$('customEntries').append(r)}}
+function previewIcon(){const k=$('customIcon').value;$('iconPreview').replaceChildren(k?vectorIcon('product',k,'thumb'):vectorIcon('category',$('customCat').value,'thumb'))}
+function render(){drawCatalog();drawSuggestions();
+  $('libIcon').replaceChildren(vectorIcon('category','Все','thumb small'));
+  const l = current();
+  $('lists').replaceChildren();
+  for(const a of state.lists){const o=el('option',a.name);o.value=a.id;$('lists').append(o)}
+  $('lists').value = l.id;
+  const done = l.items.filter(i=>i.done).length;
+  $('count').textContent = `Куплено ${done} из ${l.items.length}`;
+  $('progress').max = Math.max(1,l.items.length);
+  $('progress').value = done;
+  $('clear').disabled = !done;
+
+  $('filters').replaceChildren();
+  for(const cat of CATEGORY_ORDER.filter(c=>c!=='Уже в корзине')){
+    const b = el('button');
+    b.className='filter'; b.type='button';
+    b.setAttribute('aria-pressed', String(filter===cat));
+    b.append(vectorIcon('category', cat, 'thumb small'));
+    const label = el('span', cat); label.className='label';
+    b.append(label);
+    b.onclick = ()=>{filter=cat;render()};
+    $('filters').append(b);
+  }
+
+  const shown = l.items.filter(i=> filter==='Все' || i.cat===filter);
+  $('content').replaceChildren();
+  const groups = [...new Set(shown.map(i=> i.done ? 'Уже в корзине' : i.cat))]
+    .sort((a,b)=> (a==='Уже в корзине') - (b==='Уже в корзине'));
+
+  for(const cat of groups){
+    const s = el('section');
+    const h = el('h2');
+    h.append(vectorIcon('category', cat, 'thumb small'));
+    h.append(document.createTextNode(cat));
+    s.append(h);
+    const ul = el('ul');
+
+    for(const i of shown.filter(item => (item.done ? 'Уже в корзине' : item.cat)===cat)){
+      const li = el('li'); if(i.done)li.className='done';
+      const c = el('input'); c.type='checkbox'; c.checked=i.done; c.setAttribute('aria-label', i.name);
+      c.onchange = ()=>{i.done=c.checked;save()};
+      const iconKey = productIconKey(i);
+      const icon = iconKey ? vectorIcon('product', iconKey, 'thumb') : vectorIcon('category', i.cat || 'Прочее', 'thumb');
+      const n = el('span', i.name); n.className='grow';
+      const q = el('small', i.qty || '');
+      const actions = el('div'); actions.className='actions';
+      const edit = el('button','✎'); edit.className='light'; edit.setAttribute('aria-label','Редактировать '+i.name);
+      edit.onclick = ()=>{
+        const v = prompt('Название', i.name); if(!v?.trim()) return;
+        const qty = prompt('Количество', i.qty || ''); if(qty===null) return;
+        i.name = v.trim().slice(0,100); i.qty = qty.slice(0,30);
+        const choices = CATEGORY_ORDER.slice(1,-1);
+        const choice = prompt('Категория: введите номер\n' + choices.map((x,j)=>(j+1)+'. '+x).join('\n'), String(Math.max(1, choices.indexOf(i.cat)+1)));
+        if(choice!==null && choices[Number(choice)-1]) i.cat = choices[Number(choice)-1];
+        save();
+      };
+      const del = el('button','×'); del.className='light'; del.setAttribute('aria-label','Удалить '+i.name);
+      del.onclick = ()=>{l.items = l.items.filter(x=>x.id!==i.id); save()};
+      actions.append(edit,del);
+      li.append(c,icon,n,q,actions);
+      ul.append(li);
+    }
+    s.append(ul);
+    $('content').append(s);
+  }
+
+  if(!shown.length){
+    const p = el('p', l.items.length ? 'В этой категории пока нет покупок.' : 'Список пока пуст. Добавьте первую покупку.');
+    p.className='empty';
+    $('content').append(p);
+  }
+}
+
+for(const c of CATEGORY_ORDER.slice(1,-1)){const o=el('option',c);o.value=c;$('customCat').append(o)}
+const defaultIcon=el('option','Иконка категории');defaultIcon.value='';$('customIcon').append(defaultIcon);for(const x of baseEntries){const o=el('option',x.name);o.value=x.key;$('customIcon').append(o)}
+$('customIcon').onchange=previewIcon;$('customCat').onchange=previewIcon;previewIcon();
+$('name').oninput=()=>{$('cat').value='auto';drawSuggestions()};
+$('catalogForm').onsubmit=e=>{e.preventDefault();const name=$('customName').value.trim();if(!name)return;state.catalog=state.catalog.filter(x=>normalize(x.name)!==normalize(name));state.catalog.push({name,cat:$('customCat').value,key:$('customIcon').value||null});$('customName').value='';save()};
+$('add').onsubmit = e => {
+  e.preventDefault();
+  const n = $('name').value.trim();
+  if(!n) return;
+  current().items.push({
+    id: uid(),
+    name: n,
+    qty: $('qty').value.trim(),
+    cat: $('cat').value === 'auto' ? autoCategory(n) : $('cat').value,
+    done: false, createdAt: new Date().toISOString()
+  });
+  $('name').value=''; $('qty').value=''; $('cat').value='auto'; filter='Все'; save();
+};
+$('lists').onchange = e => {state.active=e.target.value; filter='Все'; save()};
+$('newList').onclick = ()=>{
+  const name = prompt('Название списка'); if(!name?.trim()) return;
+  const id = uid(); state.lists.push({id,name:name.trim().slice(0,60),items:[]}); state.active=id; save();
+};
+$('clear').onclick = ()=>{if(confirm('Удалить все купленные позиции?')){current().items=current().items.filter(i=>!i.done);save()}};
+$('share').onclick = async()=>{
+  const l = current();
+  const text = l.name + '\n' + l.items.filter(i=>!i.done).map(i=>'• '+i.name+(i.qty?' — '+i.qty:'')).join('\n');
+  try{ if(navigator.share) await navigator.share({text}); else { await navigator.clipboard.writeText(text); alert('Список скопирован'); } }
+  catch(e){ if(e.name!=='AbortError') alert('Не удалось отправить список'); }
+};
+render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
