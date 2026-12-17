@@ -1,5 +1,5 @@
 const PREFIX='hvatay-v';
-const CACHE=PREFIX+'9.0';
+const CACHE=PREFIX+'9.0.2';
 const scope=new URL(self.registration.scope);
 const safe=scope.origin==='https://dashatemn.github.io' && scope.pathname==='/hvatay-edu/';
 const SDK='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
